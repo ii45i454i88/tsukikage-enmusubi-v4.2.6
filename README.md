@@ -10,12 +10,12 @@
 | Windows | [月影缘结-V4.2.6-Windows.7z](月影缘结-V4.2.6-Windows.7z) | 61.4 MB |
 | Android 64 位（绝大多数手机） | [月影缘结-V4.2.6-arm64.apk](月影缘结-V4.2.6-arm64.apk) | 67.7 MB |
 | Android 32 位（老设备） | [月影缘结-V4.2.6-armv7.apk](月影缘结-V4.2.6-armv7.apk) | 75.3 MB |
-| 网页版（整包） | [月影缘结-V4.2.6-Web.zip](月影缘结-V4.2.6-Web.zip) | 69.4 MB |
-| 网页版（可直接托管的目录） | [GitHubPages/](GitHubPages/) | 96.1 MB |
+| 网页版（整包） | [月影缘结-V4.2.6-Web.zip](月影缘结-V4.2.6-Web.zip) | 63.3 MB |
+| 网页版（可直接托管的目录） | [GitHubPages/](GitHubPages/) | 63.4 MB |
 
 在线试玩（GitHub Pages）：<https://ii45i454i88.github.io/tsukikage-enmusubi/>
 
-> 网页版首次加载约 96 MB，之后走浏览器缓存。国内访问 github.io 速度较慢，建议下载本地包，
+> 网页版为 Brotli 压缩 + JS 解压兜底构建，首屏下载约 63 MB（wasm 仅 4.4 MB），任何静态托管都能直接用，无需配置 Content-Encoding。国内访问 github.io 速度较慢，建议下载本地包，
 > 或解压 Web.zip 后双击「启动网页版.bat」用 http://localhost 打开（不能直接双击 index.html）。
 
 ## 运行方式

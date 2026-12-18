@@ -231,11 +231,16 @@
         }
 
         var buildUrl = "Build";
+        // 可选：把体积最大的 .data / .wasm 指到国内对象存储或 CDN（末尾要带 /）。
+        // 例：var cdnBase = "https://bucket-name.oss-cn-hangzhou.aliyuncs.com/moonlight/Build/";
+        // 留空 = 全部走本站。走外部地址时，对象存储需配置 CORS 允许本站域名 GET。
+        var cdnBase = "";
+        var assetBase = cdnBase ? cdnBase : buildUrl + "/";
         var loaderUrl = buildUrl + "/Build_WebGL_426.loader.js";
         var config = {
-          dataUrl: buildUrl + "/Build_WebGL_426.data",
-          frameworkUrl: buildUrl + "/Build_WebGL_426.framework.js",
-          codeUrl: buildUrl + "/Build_WebGL_426.wasm",
+          dataUrl: assetBase + "Build_WebGL_426.data.unityweb",
+          frameworkUrl: assetBase + "Build_WebGL_426.framework.js.unityweb",
+          codeUrl: assetBase + "Build_WebGL_426.wasm.unityweb",
           streamingAssetsUrl: "StreamingAssets",
           companyName: "Tsukikage Studio",
           productName: "月影缘结",
