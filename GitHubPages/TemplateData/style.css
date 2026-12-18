@@ -1,0 +1,87 @@
+/* 月影缘结 网页版 —— 自适应布局样式
+   画面舞台随浏览器窗口任意尺寸等比铺满（不再固定 960×600），底部为一条紧凑的工具栏。 */
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  overflow: hidden; background: #0e0e12;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif; }
+
+#unity-container {
+  position: fixed; left: 0; top: 0; right: 0; bottom: 0;
+  display: flex; flex-direction: column;
+  background: #0e0e12;
+}
+#unity-container:fullscreen { width: 100vw; height: 100vh; }
+
+/* 舞台：占据除底栏外的全部空间；canvas 的 CSS 尺寸 = 舞台尺寸，Unity 自动同步绘制分辨率 */
+#unity-stage { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; overflow: hidden; background: #1F1F20; }
+#unity-canvas { display: block; width: 100%; height: 100%; background: #1F1F20; outline: none; cursor: default; }
+
+/* 加载条（相对舞台居中） */
+#unity-loading-bar { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none; text-align: center; z-index: 5; }
+#unity-logo { width: 154px; height: 130px; margin: 0 auto; background: url('unity-logo-dark.png') no-repeat center; }
+#unity-progress-bar-empty { width: 141px; height: 18px; margin: 10px auto 0; background: url('progress-bar-empty-dark.png') no-repeat center; }
+#unity-progress-bar-full { width: 0%; height: 18px; background: url('progress-bar-full-dark.png') no-repeat center; }
+#unity-loading-text { margin-top: 10px; color: #cfd0d6; font-size: 14px; letter-spacing: .5px; white-space: nowrap; }
+
+/* 顶部提示条（警告 / 错误 / file:// 提示） */
+#unity-warning { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); max-width: 92%; display: none; z-index: 8; border-radius: 6px; overflow: hidden; box-shadow: 0 4px 18px rgba(0,0,0,.45); }
+#unity-warning > div { box-sizing: border-box; }
+
+/* 竖屏提示（覆盖在舞台上，不拦截触摸） */
+#rotate-hint { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: none; align-items: center; justify-content: center; z-index: 6; pointer-events: none; background: rgba(8, 9, 14, 0.82); }
+#rotate-hint .rh-card { max-width: 78%; padding: 26px 30px; border-radius: 16px; text-align: center; color: #fff; background: rgba(24, 26, 38, 0.92); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 10px 34px rgba(0,0,0,.5); }
+#rotate-hint .rh-ico { font-size: 44px; line-height: 1; color: #f29ab0; margin-bottom: 12px; }
+#rotate-hint .rh-title { font-size: 26px; font-weight: 700; letter-spacing: 2px; margin-bottom: 10px; }
+#rotate-hint .rh-sub { font-size: 15px; line-height: 1.7; color: rgba(255,255,255,.8); }
+
+/* 底部工具栏 */
+#unity-footer {
+  flex: 0 0 32px; height: 32px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 8px; background: #14141a; color: #c9cad2;
+  border-top: 1px solid rgba(255,255,255,.06);
+  user-select: none; -webkit-user-select: none;
+}
+#unity-webgl-logo { flex: none; width: 104px; height: 24px; background: url('webgl-logo.png') no-repeat left center / contain; opacity: .9; }
+#unity-build-title { flex: 1 1 auto; min-width: 0; text-align: right; font-size: 13px; line-height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #c9cad2; }
+#unity-fullscreen-button { flex: none; cursor: pointer; width: 26px; height: 26px; background: url('fullscreen-button.png') no-repeat center / contain; opacity: .9; }
+#unity-fullscreen-button:hover { opacity: 1; }
+
+/* 底栏的存档导出 / 导入按钮（网页版与安卓、Windows 互通） */
+.footer-btn {
+  flex: none; height: 22px; padding: 0 9px; box-sizing: border-box;
+  font-size: 12px; line-height: 20px; font-family: inherit; white-space: nowrap;
+  color: #d6d7de; background: #23242e; border: 1px solid rgba(255,255,255,.14); border-radius: 11px;
+  cursor: pointer; outline: none;
+}
+.footer-btn:hover { background: #2f3140; color: #fff; }
+.footer-btn:active { background: #3a3d50; }
+
+/* 页面内轻提示（导出 / 导入存档时显示） */
+#web-toast {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  display: none; z-index: 7; pointer-events: none;
+  max-width: 88%; box-sizing: border-box; padding: 9px 16px; border-radius: 10px;
+  font-size: 13px; line-height: 1.6; color: #fff; text-align: center;
+  background: rgba(18, 19, 26, 0.93); border: 1px solid rgba(255,255,255,.14);
+  box-shadow: 0 6px 22px rgba(0,0,0,.5);
+}
+
+/* 很窄的窗口：隐藏底栏文字，只保留标志与全屏按钮 */
+@media (max-width: 560px) {
+  #unity-build-title { display: none; }
+  #unity-webgl-logo { width: 84px; }
+  .footer-btn { padding: 0 7px; font-size: 11px; }
+}
+/* 很矮的窗口（如横屏手机 360~420 高）：底栏压到 26px，把空间尽量留给游戏 */
+@media (max-height: 460px) {
+  #unity-footer { flex-basis: 26px; height: 26px; gap: 8px; }
+  #unity-webgl-logo { width: 84px; height: 20px; }
+  #unity-build-title { line-height: 24px; font-size: 12px; }
+  #unity-fullscreen-button { width: 22px; height: 22px; }
+  .footer-btn { height: 20px; line-height: 18px; font-size: 11px; padding: 0 8px; }
+  #web-toast { bottom: 10px; font-size: 12px; padding: 6px 12px; }
+}

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>月影缘结 Ver 4.2.6 · 网页版</title>
+    <link rel="shortcut icon" href="TemplateData/favicon.ico">
+    <link rel="stylesheet" href="TemplateData/style.css">
+  </head>
+  <body>
+    <div id="unity-container">
+      <div id="unity-stage">
+        <canvas id="unity-canvas" width="960" height="600" tabindex="-1"></canvas>
+        <div id="unity-loading-bar">
+          <div id="unity-logo"></div>
+          <div id="unity-progress-bar-empty">
+            <div id="unity-progress-bar-full"></div>
+          </div>
+          <div id="unity-loading-text">正在加载 月影缘结 … <span id="unity-progress-text">0%</span></div>
+        </div>
+        <div id="unity-warning"></div>
+        <div id="rotate-hint">
+          <div class="rh-card">
+            <div class="rh-ico">⇄</div>
+            <div class="rh-title">请横屏游玩</div>
+            <div class="rh-sub">把设备横过来，或把浏览器窗口拉宽，画面就能完整显示。</div>
+          </div>
+        </div>
+        <div id="web-toast"></div>
+      </div>
+      <div id="unity-footer">
+        <div id="unity-webgl-logo"></div>
+        <button id="unity-save-export" class="footer-btn" type="button" title="把游戏内「导出全部存档」生成的存档包下载到本机，可发给安卓/Windows 版导入">导出存档</button>
+        <button id="unity-save-import" class="footer-btn" type="button" title="选择安卓 / Windows / 其他浏览器导出的存档包（.json）导入到本网页版">导入存档</button>
+        <input id="unity-save-file" type="file" accept=".json,application/json" hidden>
+        <div id="unity-build-title">月影缘结 Ver 4.2.6 网页版</div>
+        <div id="unity-fullscreen-button" title="全屏 / 退出全屏"></div>
+      </div>
+    </div>
+    <script>
+
+      // Shows a temporary message banner/ribbon for a few seconds, or
+      // a permanent error message on top of the canvas if type=='error'.
+      function unityShowBanner(msg, type) {
+        var warningBanner = document.getElementById("unity-warning");
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
+        }
+        var div = document.createElement('div');
+        div.innerHTML = msg;
+        warningBanner.appendChild(div);
+        if (type == 'error') div.style = 'background: #b3261e; color: #fff; padding: 10px 14px;';
+        else {
+          if (type == 'warning') div.style = 'background: #ffe08a; color: #222; padding: 10px 14px;';
+          setTimeout(function() {
+            if (div.parentNode === warningBanner) warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        updateBannerVisibility();
+      }
+
+      var container = document.querySelector("#unity-container");
+      var stage = document.querySelector("#unity-stage");
+      var canvas = document.querySelector("#unity-canvas");
+      var loadingBar = document.querySelector("#unity-loading-bar");
+      var progressBarFull = document.querySelector("#unity-progress-bar-full");
+      var progressText = document.querySelector("#unity-progress-text");
+      var fullscreenButton = document.querySelector("#unity-fullscreen-button");
+      var rotateHint = document.querySelector("#rotate-hint");
+
+      // 竖屏（窗口高明显大于宽）时提示横屏：此时游戏 UI 的横向布局放不下。
+      function updateRotateHint() {
+        var r = stage.getBoundingClientRect();
+        var portraitish = r.width > 0 && r.height > r.width * 1.08;
+        rotateHint.style.display = portraitish ? "flex" : "none";
+      }
+      window.addEventListener("resize", updateRotateHint);
+      window.addEventListener("orientationchange", function() { setTimeout(updateRotateHint, 120); });
+      updateRotateHint();
+
+      if (location.protocol === "file:") {
+        // 直接双击 index.html 打开时浏览器会阻止加载引擎文件，这里给出明确提示
+        loadingBar.style.display = "none";
+        var wb = document.querySelector("#unity-warning");
+        wb.style.display = "block";
+        wb.innerHTML = '<div style="background:#ffe08a;color:#222;padding:14px 18px;line-height:1.8;font-size:14px;">请勿直接双击 index.html 打开。请改为双击本目录中的「启动网页版.bat」，它会启动本地服务器并自动打开浏览器；也可以在游戏目录执行 <b>python -m http.server 8080</b> 后访问 <b>http://localhost:8080/</b>。</div>';
+      } else {
+        startGame();
+      }
+
+      // ================= 网页版存档导出 / 导入（与安卓、Windows 版互通） =================
+      // 游戏本体的存档存在 PlayerPrefs（WebGL 下由引擎写进浏览器 IndexedDB），
+      // 游戏内「导出全部存档」生成的是 /idbfs/<hash>/存档导出/月影缘结存档_*.json —— 它只在浏览器沙盒里，玩家拿不到文件。
+      // 这里通过浏览器原生接口补上两件事：
+      //   导出：从 IndexedDB 里取出刚生成的最新存档包，用 <a download> 下载成真正的 .json 文件；
+      //   导入：让玩家选择安卓 / Windows / 其他浏览器导出的 .json，写回 IndexedDB 的存档目录，刷新后游戏内「导入存档」即可看到。
+      var IDB_NAME = "/idbfs", IDB_STORE = "FILE_DATA", SAVE_APP_TAG = "tsukikage-enmusubi";
+      var toastEl = document.querySelector("#web-toast");
+      var toastTimer = 0;
+      function showWebToast(msg, ms) {
+        if (!toastEl) return;
+        toastEl.textContent = msg;
+        toastEl.style.display = "block";
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function() { toastEl.style.display = "none"; }, ms || 3600);
+      }
+      function idbOpen() {
+        return new Promise(function(resolve, reject) {
+          var req = indexedDB.open(IDB_NAME);
+          req.onsuccess = function() { resolve(req.result); };
+          req.onerror = function() { reject(req.error); };
+        });
+      }
+      function idbReadAll(db) {
+        return new Promise(function(resolve, reject) {
+          var out = [];
+          var tx = db.transaction(IDB_STORE, "readonly");
+          var cur = tx.objectStore(IDB_STORE).openCursor();
+          cur.onsuccess = function() {
+            var c = cur.result;
+            if (c) { out.push({ key: c.key, value: c.value }); c.continue(); }
+            else resolve(out);
+          };
+          cur.onerror = function() { reject(cur.error); };
+        });
+      }
+      function pad2(n) { return (n < 10 ? "0" : "") + n; }
+      function nowStamp() {
+        var d = new Date();
+        return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + "_" + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+      }
+      function isSaveBundleText(text) {
+        try { var o = JSON.parse(text); return !!o && o.app === SAVE_APP_TAG && Object.prototype.toString.call(o.slots) === "[object Array]"; }
+        catch (e) { return false; }
+      }
+
+      async function exportSaveToFile() {
+        try {
+          var db = await idbOpen();
+          if (!db.objectStoreNames.contains(IDB_STORE)) { db.close(); showWebToast("还没有可导出的存档：请先在游戏内打开「菜单 → 保存进度 → 导出全部存档」，再点这里下载。", 5000); return; }
+          var entries = await idbReadAll(db);
+          db.close();
+          var latest = null, newest = null;
+          entries.forEach(function(e) {
+            if (typeof e.key !== "string" || e.key.indexOf("/存档导出/") < 0) return;
+            if (e.key.slice(-5) !== ".json" || !e.value || !e.value.contents) return;
+            if (e.key.slice(-"最新.json".length) === "最新.json") latest = e;
+            if (!newest || new Date(e.value.timestamp).getTime() >= new Date(newest.value.timestamp).getTime()) newest = e;
+          });
+          var pick = latest || newest;
+          if (!pick) { showWebToast("还没有可导出的存档：请先在游戏内打开「菜单 → 保存进度 → 导出全部存档」，再点这里下载。", 5000); return; }
+          var text = new TextDecoder("utf-8").decode(pick.value.contents);
+          if (!isSaveBundleText(text)) { showWebToast("浏览器里找到的存档包内容不完整，请回到游戏内重新点一次「导出全部存档」。", 5000); return; }
+          var name = "月影缘结存档_" + nowStamp() + ".json";
+          var blob = new Blob([text], { type: "application/json" });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url; a.download = name; a.style.display = "none";
+          document.body.appendChild(a); a.click();
+          setTimeout(function() { if (a.parentNode) a.parentNode.removeChild(a); URL.revokeObjectURL(url); }, 2000);
+          showWebToast("已下载存档包：" + name + "　把它发送到手机/其他电脑，在对方游戏里「读档 → 导入存档」选择即可。", 6000);
+        } catch (err) {
+          showWebToast("导出失败：" + (err && err.message ? err.message : err), 5000);
+        }
+      }
+
+      async function importSaveFromText(text, fileName) {
+        if (!isSaveBundleText(text)) { showWebToast("这不是《月影缘结》的存档包：请选择游戏内「导出全部存档」生成的 .json 文件。", 5000); return; }
+        try {
+          var db = await idbOpen();
+          if (!db.objectStoreNames.contains(IDB_STORE)) { db.close(); showWebToast("请先等网页版加载完成、进入过标题界面后，再点「导入存档」。", 5000); return; }
+          var entries = await idbReadAll(db);
+          var prefix = null;
+          entries.forEach(function(e) {
+            if (prefix || typeof e.key !== "string") return;
+            var m = e.key.match(/^(\/idbfs\/[^\/]+)/);
+            if (m) prefix = m[1];
+          });
+          if (!prefix) { db.close(); showWebToast("请先等网页版加载完成、进入过标题界面后，再点「导入存档」。", 5000); return; }
+          var dirKey = prefix + "/存档导出";
+          var dirExists = entries.some(function(e) { return e.key === dirKey; });
+          var outName = "月影缘结存档_导入_" + nowStamp() + ".json";
+          var tx = db.transaction(IDB_STORE, "readwrite");
+          var st = tx.objectStore(IDB_STORE);
+          var now = new Date();
+          if (!dirExists) st.put({ timestamp: now, mode: 16877 }, dirKey);
+          st.put({ timestamp: now, mode: 33206, contents: new TextEncoder().encode(text) }, dirKey + "/" + outName);
+          await new Promise(function(res, rej) { tx.oncomplete = res; tx.onerror = function() { rej(tx.error); }; tx.onabort = function() { rej(tx.error); }; });
+          db.close();
+          try { sessionStorage.setItem("tsuki_pending_import", outName); } catch (e) { }
+          showWebToast("存档包已接收（" + outName + "），正在刷新页面…", 5000);
+          setTimeout(function() { location.reload(); }, 1000);
+        } catch (err) {
+          showWebToast("导入失败：" + (err && err.message ? err.message : err), 5000);
+        }
+      }
+
+      (function bindSaveBridge() {
+        var expBtn = document.querySelector("#unity-save-export");
+        var impBtn = document.querySelector("#unity-save-import");
+        var fileInput = document.querySelector("#unity-save-file");
+        if (expBtn) expBtn.addEventListener("click", function() { exportSaveToFile(); });
+        if (impBtn && fileInput) {
+          impBtn.addEventListener("click", function() { fileInput.value = ""; fileInput.click(); });
+          fileInput.addEventListener("change", function() {
+            var f = fileInput.files && fileInput.files[0];
+            if (!f) return;
+            if (f.size > 16 * 1024 * 1024) { showWebToast("文件过大（超过 16MB），不像是《月影缘结》的存档包。", 5000); return; }
+            var reader = new FileReader();
+            reader.onload = function() { importSaveFromText(String(reader.result || ""), f.name); };
+            reader.onerror = function() { showWebToast("读取文件失败，请重试。", 4000); };
+            reader.readAsText(f, "utf-8");
+          });
+        }
+      })();
+
+      function startGame() {
+        // 依据当前画布（舞台）的 CSS 尺寸与屏幕像素密度计算渲染分辨率：
+        //  - 低 DPR 屏幕保持 1，不会糊；
+        //  - 高 DPR 屏（Retina / 手机）按倍数提升清晰度，但总量封顶在约 1920×1200 像素以内，
+        //    避免 4K 屏或高倍手机上把 800 万像素以上的画面交给 WebGL 去画而掉帧。
+        function pickPixelRatio() {
+          var dpr = window.devicePixelRatio || 1;
+          var r = stage.getBoundingClientRect();
+          var w = Math.max(1, r.width), h = Math.max(1, r.height);
+          var budget = 1920 * 1200;
+          var allowed = Math.sqrt(budget / (w * h));
+          return Math.max(1, Math.min(dpr, allowed));
+        }
+
+        var buildUrl = "Build";
+        var loaderUrl = buildUrl + "/Build_WebGL_426.loader.js";
+        var config = {
+          dataUrl: buildUrl + "/Build_WebGL_426.data",
+          frameworkUrl: buildUrl + "/Build_WebGL_426.framework.js",
+          codeUrl: buildUrl + "/Build_WebGL_426.wasm",
+          streamingAssetsUrl: "StreamingAssets",
+          companyName: "Tsukikage Studio",
+          productName: "月影缘结",
+          productVersion: "4.2.6",
+          devicePixelRatio: pickPixelRatio(),
+          // 打开后，游戏写进 persistentDataPath 的文件（存档导出包、自定义立绘/模型等）会被引擎自动同步进浏览器 IndexedDB，
+          // 刷新或关掉浏览器后仍然保留（否则只留在内存里，一刷新就没了）。
+          autoSyncPersistentDataPath: true,
+          showBanner: unityShowBanner,
+        };
+
+        loadingBar.style.display = "block";
+
+        var script = document.createElement("script");
+        script.src = loaderUrl;
+        script.onload = () => {
+          createUnityInstance(canvas, config, (progress) => {
+            progressBarFull.style.width = 100 * progress + "%";
+            if (progressText) progressText.textContent = Math.round(100 * progress) + "%";
+          }).then((unityInstance) => {
+            loadingBar.style.display = "none";
+            window.__unityInstance = unityInstance;
+            fullscreenButton.onclick = () => {
+              try { unityInstance.SetFullscreen(1); } catch (e) { }
+            };
+            // 双击画面也可切换全屏（触屏设备不启用，避免与点击推进对话冲突）
+            if (!('ontouchstart' in window)) {
+              stage.addEventListener("dblclick", function (ev) {
+                ev.preventDefault();
+                try { unityInstance.SetFullscreen(1); } catch (e) { }
+              });
+            }
+            // 刚从底栏「导入存档」写入的存档包：提示玩家在游戏里完成导入
+            try {
+              var pendingImport = sessionStorage.getItem("tsuki_pending_import");
+              if (pendingImport) {
+                sessionStorage.removeItem("tsuki_pending_import");
+                showWebToast("存档包已就绪：" + pendingImport + "　请在游戏里点「读取存档 → 导入存档」选择它即可完成导入。", 9000);
+              }
+            } catch (e) { }
+          }).catch((message) => {
+            loadingBar.style.display = "none";
+            unityShowBanner("游戏启动失败：" + message + "（请通过「启动网页版.bat」以 http://localhost 方式打开，而不是直接双击 index.html）", "error");
+          });
+        };
+        script.onerror = function() {
+          loadingBar.style.display = "none";
+          unityShowBanner("找不到引擎文件 Build/Build_WebGL_426.loader.js，请确认压缩包已完整解压。", "error");
+        };
+        document.body.appendChild(script);
+      }        // startGame
+
+    </script>
+  </body>
+</html>
